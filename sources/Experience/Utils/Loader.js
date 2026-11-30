@@ -64,8 +64,6 @@ export default class Resources extends EventEmitter
                 dracoLoader.load(_resource.source, (_data) =>
                 {
                     this.fileLoadEnd(_resource, _data)
-
-                    DRACOLoader.releaseDecoderModule()
                 })
             }
         })

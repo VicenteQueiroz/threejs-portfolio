@@ -1,17 +1,16 @@
 import * as THREE from 'three'
 import GUI from 'lil-gui'
 
-import Time from './Utils/Time.js'
 import Sizes from './Utils/Sizes.js'
 import Stats from './Utils/Stats.js'
 
 import Resources from './Resources.js'
 import Renderer from './Renderer.js'
 import Camera from './Camera.js'
-import World from './World.js'
+import Interface from './UI/Interface.js'
+import World from './World/World.js'
 
 import assets from './assets.js'
-import Light from './Light.js'
 
 export default class Experience
 {
@@ -34,7 +33,6 @@ export default class Experience
             return
         }
 
-        this.time = new Time()
         this.sizes = new Sizes()
         this.setConfig()
         this.setDebug()
@@ -43,21 +41,24 @@ export default class Experience
         this.setCamera()
         this.setRenderer()
         this.setResources()
+        this.setInterface()
         this.setWorld()
-        this.setLight()
-        
+
         this.sizes.on('resize', () =>
         {
             this.resize()
         })
 
+        this.started = false
+        this.previous = performance.now()
+        this.update = this.update.bind(this)
         this.update()
     }
 
     setConfig()
     {
         this.config = {}
-    
+
         // Debug
         this.config.debug = window.location.hash === '#debug'
 
@@ -85,13 +86,10 @@ export default class Experience
             this.stats = new Stats(true)
         }
     }
-    
+
     setScene()
     {
         this.scene = new THREE.Scene()
-        // Add a fog effect to the scene; same color as the
-	    // background color used in the style sheet
-	    this.scene.fog = new THREE.Fog(0xf7d9aa, 100, 950);
     }
 
     setCamera()
@@ -101,7 +99,7 @@ export default class Experience
 
     setRenderer()
     {
-        this.renderer = new Renderer({ rendererInstance: this.rendererInstance })
+        this.renderer = new Renderer()
 
         this.targetElement.appendChild(this.renderer.instance.domElement)
     }
@@ -111,33 +109,49 @@ export default class Experience
         this.resources = new Resources(assets)
     }
 
-    setWorld()
+    setInterface()
     {
-        this.world = new World()
+        this.ui = new Interface(this)
     }
 
-    setLight()
+    setWorld()
     {
-        this.light = new Light()
+        this.world = new World(this)
+    }
+
+    /**
+     * "Set sail": hand the controls over and bring the camera down
+     */
+    start()
+    {
+        if(this.started)
+        {
+            return
+        }
+        this.started = true
+
+        this.camera.start()
+        this.world.start()
     }
 
     update()
     {
+        window.requestAnimationFrame(this.update)
+
+        // Seconds since the last frame, capped so a background tab
+        // coming back does not teleport the boat
+        const now = performance.now()
+        const dt = Math.min((now - this.previous) / 1000, 1 / 20)
+        this.previous = now
+
         if(this.stats)
             this.stats.update()
-        
-        this.camera.update()
 
-        if(this.world)
-            this.world.update()
-        
-        if(this.renderer)
-            this.renderer.update()
-
-        window.requestAnimationFrame(() =>
-        {
-            this.update()
-        })
+        this.world.update(dt)
+        this.camera.update(dt)
+        this.world.lateUpdate(dt)
+        this.ui.update(dt)
+        this.renderer.update()
     }
 
     resize()
@@ -154,13 +168,10 @@ export default class Experience
 
         if(this.renderer)
             this.renderer.resize()
-
-        if(this.world)
-            this.world.resize()
     }
 
     destroy()
     {
-        
+
     }
 }

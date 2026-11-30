@@ -1,12 +1,15 @@
-import glsl from 'vite-plugin-glsl';
+import glsl from 'vite-plugin-glsl'
 import { defineConfig } from 'vite'
-import path from 'path'
-
-const dirname = path.resolve()
 
 export default defineConfig({
     root: 'sources',
     publicDir: '../public',
+    // Relative paths, so the build also works from a sub-folder (GitHub Pages)
+    base: './',
+    server:
+    {
+        host: true
+    },
     build:
     {
         outDir: '../dist',

@@ -4,8 +4,7 @@ export default [
         data: {},
         items:
         [
-            { name: 'lennaTexture', source: '/assets/lenna.png', type: 'texture' },
-            { name: 'boat', source: '/assets/boat.glb'},
+            { name: 'boat', source: 'assets/boat.glb' },
         ]
     }
 ]

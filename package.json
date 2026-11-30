@@ -1,19 +1,25 @@
 {
-  "repository": "#",
+  "name": "vicente-queiroz-portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "repository": "https://github.com/VicenteQueiroz/threejs-portfolio",
   "license": "UNLICENSED",
-  "scripts":
-  {
-    "dev": "vite serve --host",
+  "scripts": {
+    "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
   },
-  "dependencies":
-  {
-    "lil-gui": "^0.16.1",
+  "dependencies": {
+    "lil-gui": "^0.19.2",
     "stats.js": "^0.17.0",
-    "stylus": "^0.58.1",
-    "three": "^0.141.0",
-    "vite": "^2.9.12",
-    "vite-plugin-glsl": "^0.1.2"
+    "three": "^0.164.1"
+  },
+  "devDependencies": {
+    "vite": "~5.4.21",
+    "vite-plugin-glsl": "1.3.1"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
