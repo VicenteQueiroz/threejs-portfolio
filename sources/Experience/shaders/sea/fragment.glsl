@@ -96,7 +96,7 @@ void main()
         dot(toBoat, vec2(uBoat.z, -uBoat.w)),
         dot(toBoat, vec2(uBoat.w, uBoat.z))
     );
-    float hull = length(inBoat / vec2(2.7, 1.2));
+    float hull = length(inBoat / vec2(3.3, 1.35));
     color *= 1.0 - 0.36 * (1.0 - smoothstep(0.7, 1.1, hull));
 
     // Foam: a solid lip at the shoreline plus thin lines rolling in

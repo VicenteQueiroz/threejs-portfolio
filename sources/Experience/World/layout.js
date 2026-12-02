@@ -130,6 +130,7 @@ export const islands = definitions.map((def) => {
     const a = (i / 6) * Math.PI * 2;
     points.push([isl.goal.x + Math.cos(a) * 3, 0.8, isl.goal.z + Math.sin(a) * 3]);
   }
+  points.push([isl.goal.x, 5, isl.goal.z]); // her mastheads
   isl.frame = { points, pivot: [def.x, def.height + 1, def.z] };
 
   return isl;

@@ -64,7 +64,7 @@ export default class Sea {
 
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.frustumCulled = false;
-    // Drawn after the boat's water mask (see Boat.js) so the hull stays dry
+    // Transparent things on the water (wake, wind) are drawn after it
     this.mesh.renderOrder = 2;
     this.scene.add(this.mesh);
   }

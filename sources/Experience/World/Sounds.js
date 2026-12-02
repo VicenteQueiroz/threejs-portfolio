@@ -2,8 +2,9 @@ import { clamp } from "../Utils/math.js";
 
 /**
  * All sound is synthesised with the Web Audio API — no audio files.
- * Sea: filtered noise. Engine: two detuned oscillators following the throttle.
- * Horn, bumps and the mooring chime are one-shots.
+ * Sea, the wind in the rigging and the water along the hull are all the same
+ * loop of noise through different filters. The bell, the sails, bumps and the
+ * mooring chime are one-shots.
  */
 export default class Sounds {
   constructor(world) {
@@ -29,7 +30,7 @@ export default class Sounds {
     this.master.gain.value = this.muted ? 0 : 0.8;
     this.master.connect(context.destination);
 
-    // Two seconds of noise, reused by the sea and the bumps
+    // Two seconds of noise, reused by everything that hisses or thumps
     const length = context.sampleRate * 2;
     this.noise = context.createBuffer(1, length, context.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -52,23 +53,33 @@ export default class Sounds {
     sea.connect(seaFilter).connect(this.seaGain).connect(this.master);
     sea.start();
 
-    // Engine
-    this.engineFilter = context.createBiquadFilter();
-    this.engineFilter.type = "lowpass";
-    this.engineFilter.frequency.value = 220;
-    this.engineGain = context.createGain();
-    this.engineGain.gain.value = 0;
-    this.engineFilter.connect(this.engineGain).connect(this.master);
+    // Wind in the rigging: a narrow band that rises and swells with the gusts
+    const wind = context.createBufferSource();
+    wind.buffer = this.noise;
+    wind.loop = true;
+    wind.playbackRate.value = 1.31; // so it never lines up with the sea loop
+    this.windFilter = context.createBiquadFilter();
+    this.windFilter.type = "bandpass";
+    this.windFilter.frequency.value = 520;
+    this.windFilter.Q.value = 1.4;
+    this.windGain = context.createGain();
+    this.windGain.gain.value = 0;
+    wind.connect(this.windFilter).connect(this.windGain).connect(this.master);
+    wind.start();
 
-    this.engine = [0, 1].map((i) => {
-      const oscillator = context.createOscillator();
-      oscillator.type = i ? "square" : "sawtooth";
-      oscillator.frequency.value = 40;
-      oscillator.detune.value = i * 12;
-      oscillator.connect(this.engineFilter);
-      oscillator.start();
-      return oscillator;
-    });
+    // Water rushing along the hull
+    const wash = context.createBufferSource();
+    wash.buffer = this.noise;
+    wash.loop = true;
+    wash.playbackRate.value = 1.77;
+    this.washFilter = context.createBiquadFilter();
+    this.washFilter.type = "bandpass";
+    this.washFilter.frequency.value = 900;
+    this.washFilter.Q.value = 0.6;
+    this.washGain = context.createGain();
+    this.washGain.gain.value = 0;
+    wash.connect(this.washFilter).connect(this.washGain).connect(this.master);
+    wash.start();
 
     // Tabs in the background should be quiet
     document.addEventListener("visibilitychange", () => {
@@ -93,15 +104,37 @@ export default class Sounds {
 
     const now = this.context.currentTime;
     const speed = Math.abs(boat.speed);
-    const effort = clamp(Math.abs(boat.throttle) * 0.6 + speed / 22, 0, 1.2);
-    const pitch = 38 + speed * 3.2 + Math.abs(boat.throttle) * 14;
+    const wind = this.world.wind.strength;
+    const canvas = boat.caravel.set; // bare poles whistle less than full sails
 
-    for (const oscillator of this.engine) oscillator.frequency.setTargetAtTime(pitch, now, 0.12);
-    this.engineFilter.frequency.setTargetAtTime(180 + effort * 320, now, 0.12);
-    this.engineGain.gain.setTargetAtTime(0.012 + effort * 0.05, now, 0.15);
+    this.windFilter.frequency.setTargetAtTime(380 + wind * 420, now, 0.4);
+    this.windGain.gain.setTargetAtTime((0.05 + 0.12 * canvas) * wind * wind, now, 0.4);
 
-    // The sea gets louder with the wind in your ears
-    this.seaGain.gain.setTargetAtTime(0.2 + clamp(speed / 20, 0, 1) * 0.16, now, 0.3);
+    const way = clamp(speed / 14, 0, 1.3);
+    this.washFilter.frequency.setTargetAtTime(700 + way * 900, now, 0.2);
+    this.washGain.gain.setTargetAtTime(way * way * 0.3, now, 0.2);
+
+    this.seaGain.gain.setTargetAtTime(0.2 + wind * 0.06, now, 0.3);
+  }
+
+  /** A burst of the shared noise through a low-pass filter. */
+  thump(frequency, gain, length) {
+    if (!this.context) return;
+    const context = this.context;
+    const now = context.currentTime;
+
+    const source = context.createBufferSource();
+    source.buffer = this.noise;
+    const filter = context.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = frequency;
+    const envelope = context.createGain();
+    envelope.gain.setValueAtTime(gain, now);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + length);
+
+    source.connect(filter).connect(envelope).connect(this.master);
+    source.start(now, Math.random());
+    source.stop(now + length + 0.03);
   }
 
   tone(frequency, { type = "sine", attack = 0.01, hold = 0.1, release = 0.3, gain = 0.2, delay = 0, slide = 0 } = {}) {
@@ -125,10 +158,18 @@ export default class Sounds {
     oscillator.stop(start + attack + hold + release + 0.05);
   }
 
-  horn() {
-    this.tone(174, { type: "sawtooth", attack: 0.04, hold: 0.55, release: 0.25, gain: 0.09 });
-    this.tone(220, { type: "sawtooth", attack: 0.04, hold: 0.55, release: 0.25, gain: 0.07 });
-    this.tone(87, { type: "triangle", attack: 0.04, hold: 0.55, release: 0.3, gain: 0.12 });
+  /** The ship's bell: two strokes. A bell's overtones are not harmonic, hence the odd ratios. */
+  bell() {
+    for (const delay of [0, 0.34]) {
+      this.tone(784, { attack: 0.004, hold: 0.02, release: 1.3, gain: 0.13, delay });
+      this.tone(784 * 2.76, { attack: 0.004, hold: 0.01, release: 0.7, gain: 0.05, delay });
+      this.tone(784 * 5.4, { attack: 0.004, hold: 0.01, release: 0.3, gain: 0.025, delay });
+    }
+  }
+
+  /** Canvas snapping full as the sail goes over to the other side. */
+  flap(strength = 1) {
+    this.thump(420 + strength * 260, 0.3 + strength * 0.25, 0.3);
   }
 
   chime() {
@@ -138,26 +179,13 @@ export default class Sounds {
 
   bump(strength = 0.5) {
     if (!this.context) return;
-    const context = this.context;
-    const now = context.currentTime;
+    const now = this.context.currentTime;
 
     // Rate-limit: a pile-up should not turn into a drum roll
     if (now - (this.lastBump ?? 0) < 0.07) return;
     this.lastBump = now;
 
-    const source = context.createBufferSource();
-    source.buffer = this.noise;
-    const filter = context.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 300 + strength * 500;
-    const envelope = context.createGain();
-    envelope.gain.setValueAtTime(0.25 + strength * 0.5, now);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-
-    source.connect(filter).connect(envelope).connect(this.master);
-    source.start(now, Math.random());
-    source.stop(now + 0.25);
-
+    this.thump(300 + strength * 500, 0.25 + strength * 0.5, 0.22);
     this.tone(70 + strength * 40, { type: "sine", attack: 0.005, hold: 0.02, release: 0.16, gain: 0.25 * strength + 0.08, slide: -30 });
   }
 }

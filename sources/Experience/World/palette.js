@@ -62,6 +62,16 @@ export const C = {
   purple: "#a78bfa",
   lamp: "#fff3b0",
 
+  // The caravel
+  hull: "#ab6237",
+  hullLight: "#e2b272",
+  hullDark: "#4a3328",
+  deck: ["#e0bd8b", "#d3ad7a"],
+  sail: "#f7efdc",
+  sailShade: "#eadfc6",
+  crimson: "#d63a32",
+  rope: "#5d4936",
+
   cardboard: "#c9a26b",
   cardboardDark: "#b8905a",
   berry: "#3b5bdb",

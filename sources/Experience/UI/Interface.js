@@ -230,6 +230,31 @@ export default class Interface {
       context.fill();
       context.restore();
     }
+
+    // Wind: an arrow pointing where it blows, longer in a gust
+    const wind = world.wind;
+    const reach = 4 + wind.strength * 5;
+    context.save();
+    context.translate(17, 17);
+    context.fillStyle = "rgba(253, 248, 236, 0.85)";
+    context.beginPath();
+    context.arc(0, 0, 12.5, 0, Math.PI * 2);
+    context.fill();
+    context.rotate(Math.atan2(wind.z, wind.x));
+    context.strokeStyle = context.fillStyle = "#0f2e44";
+    context.lineWidth = 1.8;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(-reach, 0);
+    context.lineTo(reach - 3, 0);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(reach, 0);
+    context.lineTo(reach - 5, 3.6);
+    context.lineTo(reach - 5, -3.6);
+    context.closePath();
+    context.fill();
+    context.restore();
   }
 
   /**

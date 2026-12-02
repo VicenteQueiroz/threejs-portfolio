@@ -17,7 +17,7 @@ const KEYS = {
 /**
  * Keyboard + on-screen joystick.
  * Exposes `throttle` (-1 … 1), `steer` (-1 left … 1 right) and `boost`,
- * and triggers "horn", "reset", "mute", "action", "escape" and "manual".
+ * and triggers "bell", "reset", "mute", "action", "escape" and "manual".
  */
 export default class Controls extends EventEmitter {
   constructor() {
@@ -56,7 +56,7 @@ export default class Controls extends EventEmitter {
         // Space on a focused button should still press the button
         if (event.code === "Space" && event.target.closest?.("button, a")) return;
         event.preventDefault();
-        this.trigger("horn");
+        this.trigger("bell");
       } else if (event.code === "KeyR") this.trigger("reset");
       else if (event.code === "KeyM") this.trigger("mute");
       else if (event.code === "Enter" && !event.target.closest?.("button, a")) this.trigger("action");

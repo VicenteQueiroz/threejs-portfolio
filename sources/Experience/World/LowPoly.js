@@ -128,6 +128,18 @@ export default class LowPoly {
     );
   }
 
+  /** Round bar from point `a` to point `b` ([x, y, z]), `r0` thick at a and `r1` at b. */
+  beam(a, b, r0, r1, segments, color) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const dz = b[2] - a[2];
+    const length = Math.hypot(dx, dy, dz);
+    return this.cyl(r1, r0, length, segments, color, a[0], a[1], a[2], {
+      rx: Math.acos(dy / length),
+      ry: Math.atan2(dx, dz),
+    });
+  }
+
   /** Gable roof: triangular prism, ridge running along Z. */
   prism(w, h, d, color, x, y, z, o) {
     const geometry = new THREE.CylinderGeometry(1, 1, d, 3)

@@ -290,7 +290,8 @@ export default class Floaters {
       [-68, 50, "#39d0d8", -0.8],
     ];
     for (const [x, z, sail, yaw] of spots) {
-      this.add(sailboat(sail), { x, z, r: 1.4, mass: 0.8, draft: 0.05, mooring: 0.6, yaw, sway: 1.4 });
+      const item = this.add(sailboat(sail), { x, z, r: 1.4, mass: 0.8, draft: 0.05, mooring: 0.6, yaw, sway: 1.4 });
+      item.heels = true;
     }
   }
 
@@ -311,6 +312,13 @@ export default class Floaters {
       object.rotation.y = body.yaw;
       object.rotation.z = (slopeX * 0.9 + Math.sin(time * 6 + item.phase) * wobble) * item.sway;
       object.rotation.x = (-slopeZ * 0.9 + Math.cos(time * 5 + item.phase) * wobble) * item.sway;
+
+      // Anything with a sail leans away from the wind
+      if (item.heels) {
+        const wind = this.world.wind;
+        const across = wind.x * Math.sin(body.yaw) + wind.z * Math.cos(body.yaw);
+        object.rotation.x += across * wind.strength * 0.2;
+      }
     }
   }
 }

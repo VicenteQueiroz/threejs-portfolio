@@ -18,7 +18,12 @@ export default class Resources extends EventEmitter
         this.groups.assets = [..._assets]
         this.groups.loaded = []
         this.groups.current = null
-        this.loadNextGroup()
+
+        // Nothing to load is fine too
+        if(this.groups.assets.length > 0)
+        {
+            this.loadNextGroup()
+        }
 
         // Loader file end event
         this.loader.on('fileEnd', (_resource, _data) =>

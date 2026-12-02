@@ -1,9 +1,9 @@
 # Vicente Queiroz — Portfolio
 
-My CV as a small sea you can sail. Each island is a chapter: take the helm of the boat, or pick a port and let
-the autopilot plan the route.
+My CV as a small sea you can sail. Each island is a chapter: take the helm of a 16th-century Portuguese
+caravel, or pick a port and let the autopilot plan the route.
 
-Inspired by [Bruno Simon's folio-2019](https://github.com/brunosimon/folio-2019) — with a boat and a sea
+Inspired by [Bruno Simon's folio-2019](https://github.com/brunosimon/folio-2019) — with a ship and a sea
 instead of a car.
 
 ## Setup
@@ -27,9 +27,9 @@ Add `#debug` to the URL for the stats panel, a tweak GUI and a free orbit camera
 
 | Input                        | Action                                    |
 | ---------------------------- | ----------------------------------------- |
-| `W` `A` `S` `D` / arrow keys | Throttle and rudder                       |
-| `Shift`                      | Boost                                     |
-| `Space` / `H`                | Horn                                      |
+| `W` `A` `S` `D` / arrow keys | Sheets and rudder                         |
+| `Shift`                      | Full sail (boost)                         |
+| `Space` / `H`                | Ship's bell                               |
 | `R`                          | Back to the start                         |
 | `M`                          | Mute                                      |
 | `Enter`                      | Open the main link of the current port    |
@@ -54,7 +54,9 @@ sources/
         ├── layout.js              ← Where each island, pier, mooring ring and sea rock is
         ├── Waves.js               Wave field (same maths as the sea shader)
         ├── Sea.js                 The low-poly water
-        ├── Boat.js                Boat model, handling and buoyancy
+        ├── Wind.js                Wind direction, gusts and the streaks that show it
+        ├── Boat.js                Handling, buoyancy and how the ship answers the wind
+        ├── Caravel.js             The ship: hull, masts, sails, pennants and their animation
         ├── Physics.js             Top-down collisions: boat, floating things, islands
         ├── Navigator.js           Autopilot: occupancy grid + A* + pure pursuit
         ├── Islands.js             ← What stands on each island (one build… method per island)
@@ -64,7 +66,7 @@ sources/
         ├── Scenery.js             Sea rocks and dolphins
         ├── Floaters.js            The name, buoys, skill crates, sailboats, the duck
         ├── Wake.js                Foam trail
-        ├── Sounds.js              Sea, engine and horn (synthesised, no audio files)
+        ├── Sounds.js              Sea, wind, sails and the bell (synthesised, no audio files)
         ├── palette.js             Colours shared by all the scenery
         └── LowPoly.js, Labels.js  Small modelling and text helpers
 ```
@@ -78,4 +80,11 @@ sources/
   its top to `tops` in `layout.js` so the camera keeps it in frame.
 - **The CV download** — replace `public/assets/CV_Vicente_Queiroz.pdf`.
 
-The boat is `public/assets/boat.glb` (source: `boat.blend`). Everything else in the scene is generated in code.
+### The wind
+
+The wind blows roughly towards the west-north-west, veers slowly and comes in gusts (`World/Wind.js`); the
+arrow on the chart shows it. The caravel trims her lateen sails to it, heels away from it and is quickest with
+it on the beam or the quarter — about a quarter slower sailing straight into it, but she never stalls, so
+every port can be reached on a straight course. Lying still at a mooring she lowers her yards and furls.
+
+Everything in the scene, the ship included, is generated in code: there are no models or textures to load.

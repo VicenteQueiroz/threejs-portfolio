@@ -1,19 +1,27 @@
 import * as THREE from "three";
-import { clamp, damp } from "../Utils/math.js";
+import { clamp, damp, lerp, smoothstep } from "../Utils/math.js";
 import { START, WORLD_RADIUS } from "./layout.js";
-
-// The model is ~8.2 units long with the bow on +X, and was exported
-// keel-up — it is flipped back over below.
-const SCALE = 0.55;
-const MODEL_CENTER_X = -0.31;
-const MODEL_WATERLINE = 0.2;
+import Caravel from "./Caravel.js";
 
 const ACCELERATION = 10;
-const REVERSE = 0.5;
+const REVERSE = 0.5; // backing the sails
 const BOOST = 1.6;
-const DRAG_FORWARD = 0.8; // top speed = ACCELERATION / DRAG_FORWARD
+const DRAG_FORWARD = 0.8; // top speed = ACCELERATION / DRAG_FORWARD, with a fair wind
 const DRAG_SIDE = 3.2; // the keel: higher = less drifting
 const TURN_RATE = 1.45;
+const HEEL = 0.16; // radians, with a stiff breeze on the beam
+const FURL_AFTER = 1.2; // seconds lying still at a mooring before the sails come in
+
+/**
+ * How well she sails on each point of sail. `along` is the wind along the
+ * hull: 1 = dead astern, 0 = on the beam, -1 = dead ahead. A lateener is at
+ * her best with the wind on the beam or the quarter; pinching into it she
+ * slows down but never stalls, so every port can be reached without tacking.
+ */
+const pointOfSail = (along) => {
+  const t = (along + 1) / 2;
+  return lerp(0.76, 1, smoothstep(0, 0.45, t)) + 0.14 * Math.sin(Math.PI * t) ** 2;
+};
 
 export default class Boat {
   constructor(world) {
@@ -32,12 +40,14 @@ export default class Boat {
     this.speed = 0; // signed, along the hull
     this.throttle = 0;
     this.boosting = false;
+    this.idle = 0; // seconds spent lying still at a mooring
+    this.tack = 0; // side the mainsail is filled on
 
     // Three circles along the hull, used by Physics
     this.colliders = [
-      { offset: 1.45, r: 0.8 },
-      { offset: 0, r: 0.95 },
-      { offset: -1.45, r: 0.95 },
+      { offset: 1.75, r: 0.8 },
+      { offset: 0, r: 0.97 },
+      { offset: -1.75, r: 0.92 },
     ];
 
     this.y = 0;
@@ -53,28 +63,8 @@ export default class Boat {
     this.tilt = new THREE.Group(); // pitch + roll
     this.group.add(this.tilt);
 
-    const model = this.world.resources.items.boat.scene;
-    model.rotation.x = Math.PI;
-    model.scale.setScalar(SCALE);
-    model.position.set(-MODEL_CENTER_X * SCALE, -MODEL_WATERLINE * SCALE, 0);
-    model.traverse((child) => {
-      if (child.isMesh) {
-        child.castShadow = true;
-        child.receiveShadow = true;
-      }
-    });
-    this.tilt.add(model);
-
-    // The deck sits below the waterline, so the sea would show through the
-    // cockpit. This invisible lid writes depth only, and the sea is drawn
-    // after it (renderOrder) — the water gets cut out inside the hull.
-    const mask = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.86 * SCALE, 3.06 * SCALE).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ colorWrite: false })
-    );
-    mask.position.set((-1.985 - MODEL_CENTER_X) * SCALE, (1.0 - MODEL_WATERLINE) * SCALE, 0);
-    mask.renderOrder = 1;
-    this.tilt.add(mask);
+    this.caravel = new Caravel();
+    this.tilt.add(this.caravel.group);
 
     this.world.scene.add(this.group);
     this.applyTransform();
@@ -114,12 +104,30 @@ export default class Boat {
     const rx = Math.sin(this.heading); // starboard
     const rz = Math.cos(this.heading);
 
-    // Split the velocity along / across the hull: the engine pushes along,
-    // the water resists much more across. That difference is the drift.
+    // The wind as she feels it: along the hull (1 = dead astern) and across
+    // it (1 = blowing from port to starboard)
+    const wind = this.world.wind;
+    const windAlong = wind.x * fx + wind.z * fz;
+    const windAcross = wind.x * rx + wind.z * rz;
+
+    // In port the yards come down and the sails are furled; any order to move
+    // sets them again. Before "Set sail" she lies under bare poles.
+    const moored = this.world.activeZone !== null && throttle === 0 && Math.abs(this.speed) < 2;
+    this.idle = moored ? this.idle + dt : 0;
+    const underSail = controls.enabled && this.idle < FURL_AFTER;
+
+    // Split the velocity along / across the hull: the sails push along, the
+    // water resists much more across. That difference is the drift.
     let along = this.vx * fx + this.vz * fz;
     let across = this.vx * rx + this.vz * rz;
 
-    const power = throttle >= 0 ? ACCELERATION * (this.boosting ? BOOST : 1) : ACCELERATION * REVERSE;
+    // Under sail the push depends on where the wind is and how hard it blows,
+    // and there is less of it while the canvas is still coming down
+    const canvas = 0.6 + 0.4 * this.caravel.set;
+    const power =
+      throttle >= 0
+        ? ACCELERATION * pointOfSail(windAlong) * (0.8 + 0.25 * wind.strength) * canvas * (this.boosting ? BOOST : 1)
+        : ACCELERATION * REVERSE;
     along += throttle * power * dt;
     along *= Math.exp(-DRAG_FORWARD * dt);
     across *= Math.exp(-DRAG_SIDE * dt);
@@ -128,8 +136,8 @@ export default class Boat {
     this.vz = fz * along + rz * across;
     this.speed = along;
 
-    // The rudder only bites when water flows past it — plus a little prop
-    // wash so the boat can still be turned from a standstill.
+    // The rudder only bites when water flows past it — plus a little help
+    // from the sails so she can still be turned from a standstill.
     let bite = clamp(along / 5, -1, 1);
     if (Math.abs(throttle) > 0.1 && Math.abs(bite) < 0.35) bite = 0.35 * Math.sign(throttle);
     this.angVel = damp(this.angVel, -this.rudder * TURN_RATE * bite, 5, dt);
@@ -148,12 +156,43 @@ export default class Boat {
     }
 
     this.world.physics.resolveBoat(this);
-    this.float(dt);
+
+    // The sails are trimmed to the true wind, eased a little by her own way;
+    // the pennants show everything that blows across the deck
+    const feltX = wind.x * wind.speed - this.vx * 0.3;
+    const feltZ = wind.z * wind.speed - this.vz * 0.3;
+    const felt = Math.hypot(feltX, feltZ) || 1;
+    const overDeckX = wind.x * wind.speed - this.vx * 0.8;
+    const overDeckZ = wind.z * wind.speed - this.vz * 0.8;
+
+    this.caravel.update(dt, {
+      wind: {
+        along: (feltX * fx + feltZ * fz) / felt,
+        across: (feltX * rx + feltZ * rz) / felt,
+        strength: wind.strength,
+      },
+      apparent: {
+        along: overDeckX * fx + overDeckZ * fz,
+        across: overDeckX * rx + overDeckZ * rz,
+      },
+      set: underSail,
+      sheet: Math.abs(throttle),
+      rudder: this.rudder,
+    });
+
+    // The mainsail slamming across in a gybe (or a tack) is worth hearing
+    const fill = this.caravel.rigs[0].fill;
+    if (Math.abs(fill) > 0.3 && Math.sign(fill) !== this.tack) {
+      if (this.tack && this.caravel.set > 0.9) this.world.sounds.flap(wind.strength);
+      this.tack = Math.sign(fill);
+    }
+
+    this.float(dt, windAcross * wind.strength);
     this.applyTransform();
   }
 
-  /** Sit on the waves: sample the water around the hull and lean with it. */
-  float(dt) {
+  /** Sit on the waves: sample the water around the hull, lean with it and heel to the wind. */
+  float(dt, windAcross) {
     const waves = this.waves;
     const fx = Math.cos(this.heading);
     const fz = -Math.sin(this.heading);
@@ -161,20 +200,25 @@ export default class Boat {
     const rz = Math.cos(this.heading);
 
     const centre = waves.height(this.x, this.z);
-    const bow = waves.height(this.x + fx * 1.9, this.z + fz * 1.9);
-    const stern = waves.height(this.x - fx * 1.9, this.z - fz * 1.9);
-    const starboard = waves.height(this.x + rx * 0.8, this.z + rz * 0.8);
-    const port = waves.height(this.x - rx * 0.8, this.z - rz * 0.8);
+    const bow = waves.height(this.x + fx * 2.3, this.z + fz * 2.3);
+    const stern = waves.height(this.x - fx * 2.3, this.z - fz * 2.3);
+    const starboard = waves.height(this.x + rx * 0.85, this.z + rz * 0.85);
+    const port = waves.height(this.x - rx * 0.85, this.z - rz * 0.85);
 
-    const planing = clamp(this.speed / 14, -0.3, 1.4);
+    const way = clamp(this.speed / 12, -0.3, 1.4);
 
-    const y = (centre * 2 + bow + stern + starboard + port) / 6 + planing * 0.06;
-    const pitch = Math.atan2(bow - stern, 3.8) + planing * 0.085 + this.throttle * 0.02;
-    const roll = -Math.atan2(starboard - port, 1.6) - this.angVel * 0.2 * clamp(Math.abs(this.speed) / 8, 0, 1);
+    // A heavy hull: she lifts her bow a touch under sail, leans away from
+    // the wind and out of her turns
+    const y = (centre * 2 + bow + stern + starboard + port) / 6;
+    const pitch = Math.atan2(bow - stern, 4.6) + way * 0.025;
+    const roll =
+      -Math.atan2(starboard - port, 1.7) +
+      windAcross * this.caravel.draw * HEEL +
+      this.angVel * 0.09 * clamp(Math.abs(this.speed) / 8, 0, 1);
 
     this.y = damp(this.y, y, 9, dt);
-    this.pitch = damp(this.pitch, pitch, 6, dt);
-    this.roll = damp(this.roll, roll, 6, dt);
+    this.pitch = damp(this.pitch, pitch, 5, dt);
+    this.roll = damp(this.roll, roll, 3.5, dt);
   }
 
   applyTransform() {

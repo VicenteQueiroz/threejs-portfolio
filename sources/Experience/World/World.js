@@ -1,4 +1,5 @@
 import Waves from "./Waves.js";
+import Wind from "./Wind.js";
 import Environment from "./Environment.js";
 import Sea from "./Sea.js";
 import Islands from "./Islands.js";
@@ -13,8 +14,8 @@ import Sounds from "./Sounds.js";
 import { islands, islandById } from "./layout.js";
 
 /**
- * The archipelago. Scenery is procedural and built straight away; the boat
- * joins once its model has loaded.
+ * The archipelago. Everything in it — the caravel included — is built in code,
+ * so there is nothing to wait for.
  */
 export default class World {
   constructor(experience) {
@@ -27,6 +28,7 @@ export default class World {
     this.zoneTimer = 0;
 
     this.waves = new Waves();
+    this.wind = new Wind(this);
     this.environment = new Environment(this);
     this.controls = new Controls();
     this.physics = new Physics(this);
@@ -45,13 +47,9 @@ export default class World {
 
     this.setControls();
 
-    this.resources.on("groupEnd", (group) => {
-      if (group.name === "base") {
-        this.boat = new Boat(this);
-        this.experience.camera.follow(this.boat);
-        this.ui.ready();
-      }
-    });
+    this.boat = new Boat(this);
+    this.experience.camera.follow(this.boat);
+    this.ui.ready();
   }
 
   setControls() {
@@ -59,7 +57,7 @@ export default class World {
 
     // Grabbing the helm switches the autopilot off
     controls.on("manual", () => this.navigator.cancel("manual"));
-    controls.on("horn", () => this.sounds.horn());
+    controls.on("bell", () => this.sounds.bell());
     controls.on("mute", () => this.ui.toggleSound());
     controls.on("reset", () => {
       this.navigator.cancel();
@@ -117,6 +115,7 @@ export default class World {
 
   update(dt) {
     this.waves.update(dt);
+    this.wind.update(dt);
     this.controls.update();
     this.physics.update(dt);
 
